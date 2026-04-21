@@ -1,9 +1,12 @@
 {
     "verification": {
-        "employment": {
-            "type": "employment",
+        "razorpay": {
+            "type": "razorpay",
             "verification_method": "reclaim",
-            "config": null
+            "config": {
+                "providerId": "75cf1744-c38f-4e03-a698-629eb2800ee6",
+                "providerName": "Razorpay Payroll: Employee Details and Salary Slips"
+            }
         }
     }
 }

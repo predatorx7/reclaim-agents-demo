@@ -1,65 +1,144 @@
-import Image from "next/image";
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:5001'
+const VERIFICATION_TYPE = 'employment'
+
+interface RequestVerificationResponse {
+  token: string
+  type: string
+}
+
+async function requestVerification(type: string): Promise<RequestVerificationResponse> {
+  const res = await fetch(`${BACKEND_URL}/request-verification?type=${encodeURIComponent(type)}`)
+  if (!res.ok) throw new Error(`Failed to request verification: ${res.status}`)
+  return (await res.json()) as RequestVerificationResponse
+}
+
+async function submitVerification(
+  token: string,
+  type: string,
+  data: Record<string, unknown>,
+): Promise<boolean> {
+  const res = await fetch(`${BACKEND_URL}/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, type, data }),
+  })
+  if (!res.ok) throw new Error(`Failed to submit verification: ${res.status}`)
+  const body = (await res.json()) as { eligible: boolean }
+  return body.eligible
+}
+
+function generateStubVerificationData(): Record<string, unknown> {
+  const employers = ['Acme Corp', 'Globex', 'Initech', 'Umbrella', 'Stark Industries']
+  const titles = ['Engineer', 'Manager', 'Analyst', 'Designer']
+  return {
+    employer: employers[Math.floor(Math.random() * employers.length)],
+    title: titles[Math.floor(Math.random() * titles.length)],
+    annualSalary: 50_000 + Math.floor(Math.random() * 150_000),
+    tenureYears: Math.floor(Math.random() * 15),
+  }
+}
 
 export default function Home() {
+  const [token, setToken] = useState<string | null>(null)
+  const [requesting, setRequesting] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [eligible, setEligible] = useState<boolean | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const requestToken = useCallback(async () => {
+    setRequesting(true)
+    setError(null)
+    setToken(null)
+    setEligible(null)
+    try {
+      const res = await requestVerification(VERIFICATION_TYPE)
+      setToken(res.token)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setRequesting(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void requestToken()
+  }, [requestToken])
+
+  const onStartVerification = useCallback(async () => {
+    if (!token) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      const result = await submitVerification(
+        token,
+        VERIFICATION_TYPE,
+        generateStubVerificationData(),
+      )
+      setEligible(result)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setSubmitting(false)
+    }
+  }, [token])
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="flex flex-1 flex-col items-center justify-center bg-zinc-50 font-sans dark:bg-black">
+      <main className="flex w-full max-w-xl flex-col gap-8 px-8 py-16">
+        <h1 className="text-2xl font-semibold tracking-tight text-black dark:text-zinc-50">
+          Employment Verification
+        </h1>
+
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          {requesting
+            ? 'Requesting employment verification from the server…'
+            : token
+              ? 'Received a verification token from the server. Start the verification to submit your details.'
+              : 'Unable to obtain a verification token.'}
+        </p>
+
+        {token && (
+          <section className="flex flex-col gap-2">
+            <span className="text-sm text-zinc-500 dark:text-zinc-400">Verification token</span>
+            <code className="truncate rounded-md bg-zinc-100 px-3 py-2 font-mono text-sm text-black dark:bg-zinc-900 dark:text-zinc-50">
+              {token}
+            </code>
+          </section>
+        )}
+
+        {eligible !== null && (
+          <p
+            className={`rounded-md px-4 py-3 text-lg font-semibold ${
+              eligible
+                ? 'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200'
+                : 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200'
+            }`}
+          >
+            {eligible ? 'You are eligible' : 'You are not eligible'}
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+        )}
+
+        {error && (
+          <p className="rounded-md bg-red-100 px-3 py-2 font-mono text-sm text-red-900 dark:bg-red-950 dark:text-red-200">
+            {error}
+          </p>
+        )}
+
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={onStartVerification}
+            disabled={!token || submitting || requesting}
+            className="h-11 rounded-full bg-black px-5 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-black dark:hover:bg-zinc-200"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            {submitting ? 'Verifying…' : 'Start Verification'}
+          </button>
         </div>
       </main>
     </div>
-  );
+  )
 }

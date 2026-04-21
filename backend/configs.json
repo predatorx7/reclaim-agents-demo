@@ -1,0 +1,9 @@
+{
+    "verification": {
+        "employment": {
+            "type": "employment",
+            "verification_method": "reclaim",
+            "config": null
+        }
+    }
+}
